@@ -1,0 +1,23 @@
+[package]
+name = "zipcraft-core"
+description = "ZipCraft core: model, errors, limits, path safety and confined file-system writes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+thiserror.workspace = true
+cap-std.workspace = true
+fs4.workspace = true
+zeroize.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

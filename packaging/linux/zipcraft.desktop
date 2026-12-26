@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=ZipCraft
+GenericName=Archive Manager
+GenericName[it]=Gestore di archivi
+Comment=Create, browse, test and extract ZIP and 7Z archives offline
+Comment[it]=Crea, esplora, verifica ed estrai archivi ZIP e 7Z senza connessione
+Exec=zipcraft %f
+Icon=zipcraft
+Terminal=false
+Categories=Utility;Archiving;Compression;
+MimeType=application/zip;application/x-7z-compressed;application/x-tar;application/x-compressed-tar;application/x-xz-compressed-tar;application/x-bzip-compressed-tar;application/zstd;application/x-lz4;application/x-cpio;application/x-archive;application/x-cd-image;application/x-iso9660-image;application/vnd.ms-cab-compressed;application/x-lha;application/x-lzh-compressed;
+Keywords=zip;7z;archive;compress;extract;archivio;comprimi;estrai;
+StartupWMClass=zipcraft

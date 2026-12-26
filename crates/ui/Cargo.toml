@@ -1,0 +1,22 @@
+[package]
+name = "zipcraft-ui"
+description = "ZipCraft egui interface"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+zipcraft-engine.workspace = true
+zipcraft-i18n.workspace = true
+egui.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 64 64">
+  <!-- SPDX-FileCopyrightText: 2026 Hacking Labs APS. Original ZipCraft zipper. -->
+  <rect width="64" height="64" rx="12" fill="#53E9C8"/>
+  <path fill="#131D3B" d="M24 0h8v5.33h-8z M32 5.33h8v5.34h-8z M24 10.67h8V16h-8z M32 16h8v5.33h-8z M24 21.33h8v5.34h-8z M32 26.67h8V32h-8z"/>
+  <rect x="22.5" y="32" width="19" height="23" rx="4" fill="#131D3B"/>
+  <rect x="28" y="43" width="8" height="7" rx="1" fill="#53E9C8"/>
+</svg>

@@ -1,0 +1,134 @@
+# SPDX-FileCopyrightText: 2026 Hacking Labs APS
+name: CI
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['**.md', 'docs/**']
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  linux:
+    name: Linux (Ubuntu 24.04) — xtask ci, .deb
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal -c rustfmt,clippy && rustup default stable
+      - name: cargo-deny
+        run: cargo install cargo-deny --locked --version 0.22.3
+      - name: Independent archivers for the cross-check tests, lintian
+        run: sudo apt-get update -q && sudo apt-get install -y -q cpio genisoimage xorriso lz4 gcab jlha-utils lintian
+      - name: Quality gates
+        run: cargo xtask ci
+      - name: Build .deb
+        run: packaging/build-deb.sh
+      - name: Smoke test the .deb
+        run: |
+          lintian --fail-on error,warning dist/*.deb
+          mkdir -p /tmp/debx && dpkg-deb -x dist/*.deb /tmp/debx
+          zcat /tmp/debx/usr/share/man/man1/zipcraft-cli.1.gz | grep -q "^.TH zipcraft-cli"
+          mkdir -p /tmp/src/docs && echo hello > /tmp/src/a.txt && echo "città" > /tmp/src/docs/ñ.txt
+          /tmp/debx/usr/bin/zipcraft-cli create /tmp/t.zip /tmp/src/a.txt /tmp/src/docs
+          /tmp/debx/usr/bin/zipcraft-cli test /tmp/t.zip
+          /tmp/debx/usr/bin/zipcraft-cli extract /tmp/t.zip -d /tmp/out
+          diff -r /tmp/src/docs /tmp/out/docs && cmp /tmp/src/a.txt /tmp/out/a.txt
+          # The package itself is an AR archive: list it with ZipCraft.
+          /tmp/debx/usr/bin/zipcraft-cli list dist/*.deb | grep -q control.tar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zipcraft-linux-deb
+          path: dist/*.deb
+
+  windows:
+    name: Windows (windows-latest) — clippy, tests, portable build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Rust toolchain
+        run: rustup toolchain install stable --profile minimal -c clippy && rustup default stable
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Tests (cross-checks with Unix archivers report themselves as skipped)
+        run: cargo test --workspace --locked
+      - name: Release build
+        run: cargo build --release --locked -p zipcraft -p zipcraft-cli
+      - name: Icon and version information embedded in zipcraft.exe
+        shell: pwsh
+        run: |
+          $info = (Get-Item .\target\release\zipcraft.exe).VersionInfo
+          Write-Output "$($info.ProductName) $($info.FileVersion) / $($info.CompanyName) / $($info.Comments)"
+          if ($info.CompanyName -ne 'Hacking Labs APS' -or $info.ProductName -ne 'ZipCraft') { Write-Error "version information missing"; exit 1 }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\target\release\zipcraft.exe")
+          $cli = [System.Drawing.Icon]::ExtractAssociatedIcon("$PWD\target\release\zipcraft-cli.exe")
+          # The CLI has no icon resource: Windows gives it the default one. The GUI's must differ.
+          $a = $icon.ToBitmap(); $b = $cli.ToBitmap(); $same = $true
+          for ($x = 0; $x -lt $a.Width; $x += 4) { for ($y = 0; $y -lt $a.Height; $y += 4) { if ($a.GetPixel($x, $y) -ne $b.GetPixel($x, $y)) { $same = $false } } }
+          if ($same) { Write-Error "zipcraft.exe shows the default icon"; exit 1 }
+      - name: CLI round trip
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force src\docs | Out-Null
+          Set-Content src\a.txt "hello"
+          Set-Content src\docs\b.txt "città"
+          .\target\release\zipcraft-cli.exe create t.zip src\a.txt src\docs
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\target\release\zipcraft-cli.exe test t.zip
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          .\target\release\zipcraft-cli.exe extract t.zip -d out
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          if ((Get-FileHash src\docs\b.txt).Hash -ne (Get-FileHash out\docs\b.txt).Hash) { exit 1 }
+      - name: GUI start (5 s)
+        shell: pwsh
+        run: |
+          $p = Start-Process .\target\release\zipcraft.exe -ArgumentList t.zip -PassThru -RedirectStandardError gui-stderr.txt
+          Start-Sleep -Seconds 8
+          Get-Content gui-stderr.txt -ErrorAction SilentlyContinue
+          if ($p.HasExited) { Write-Error "zipcraft.exe exited early ($($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id
+      - name: Installer (NSIS), silent install, start, uninstall
+        shell: pwsh
+        run: |
+          $version = ((cargo metadata --no-deps --format-version 1 --locked | ConvertFrom-Json).packages | Where-Object name -eq 'zipcraft').version
+          $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe"
+          if (-not (Test-Path $nsis)) { choco install nsis -y --no-progress; $nsis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe" }
+          New-Item -ItemType Directory -Force stage | Out-Null
+          Copy-Item target\release\zipcraft.exe, target\release\zipcraft-cli.exe, README.md, README.it.md, CHANGELOG.md, ATTRIBUTION.md stage\
+          python packaging/notices.py stage/THIRD-PARTY-NOTICES.md --target x86_64-pc-windows-msvc
+          & $nsis -V2 "-DVERSION=$version" "-DSRCDIR=$PWD\stage" "-DOUTFILE=$PWD\ZipCraft-$version-windows-x64-setup.exe" packaging\windows\zipcraft.nsi
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          Start-Process ".\ZipCraft-$version-windows-x64-setup.exe" -ArgumentList '/S' -Wait
+          $dir = "$env:LOCALAPPDATA\Programs\ZipCraft"
+          if (-not (Test-Path "$dir\zipcraft.exe")) { Write-Error "not installed"; exit 1 }
+          if (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\ZipCraft.lnk")) { Write-Error "no shortcut"; exit 1 }
+          if (-not (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ZipCraft')) { Write-Error "no uninstall entry"; exit 1 }
+          & "$dir\zipcraft-cli.exe" test t.zip
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $p = Start-Process "$dir\zipcraft.exe" -ArgumentList t.zip -PassThru
+          Start-Sleep -Seconds 8
+          if ($p.HasExited) { Write-Error "installed zipcraft.exe exited early ($($p.ExitCode))"; exit 1 }
+          Stop-Process -Id $p.Id
+          Start-Sleep -Seconds 2
+          Start-Process "$dir\uninstall.exe" -ArgumentList '/S' -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path "$dir\zipcraft.exe") { Write-Error "uninstall left the program"; exit 1 }
+          if (Test-Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\ZipCraft') { Write-Error "uninstall left the registry entry"; exit 1 }
+          Write-Output "installer ${version}: install, start, uninstall OK"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zipcraft-windows-x64
+          path: |
+            target/release/zipcraft.exe
+            target/release/zipcraft-cli.exe
+            ZipCraft-*-windows-x64-setup.exe

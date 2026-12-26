@@ -1,0 +1,29 @@
+[package]
+name = "zipcraft-engine"
+description = "ZipCraft command engine shared by the desktop app and the CLI"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish.workspace = true
+license.workspace = true
+
+[dependencies]
+zipcraft-core.workspace = true
+zipcraft-formats.workspace = true
+tempfile.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+zip.workspace = true
+tar.workspace = true
+flate2.workspace = true
+sevenz-rust2.workspace = true
+lzma-rust2.workspace = true
+bzip2.workspace = true
+ruzstd.workspace = true
+lz4_flex.workspace = true
+
+[lints]
+workspace = true
